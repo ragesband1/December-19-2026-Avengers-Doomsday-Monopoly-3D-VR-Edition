@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Avengers: Doomsday Monopoly — 3D VR Edition</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Google Font: Orbitron & Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --neon-ocean: #00f5d4;
+      --doom-emerald: #10b981;
+      --crimson-re: #ef4444;
+      --gold-win: #facc15;
+    }
+
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #030712;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+    }
+
+    .font-display { font-family: 'Orbitron', sans-serif; }
+
+    /* Rainbow animated gradient border & text */
+    .rainbow-text {
+      background: linear-gradient(90deg, #00f5d4, #10b981, #facc15, #f43f5e, #a855f7, #00f5d4);
+      background-size: 300% 300%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: rainbowShift 6s ease infinite;
+    }
+
+    @keyframes rainbowShift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    .glass-panel {
+      background: rgba(5, 12, 24, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(0, 245, 212, 0.25);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: all 0.35s ease;
+    }
+
+    .mode-part2 .glass-panel {
+      border-color: rgba(239, 68, 68, 0.35);
+      box-shadow: 0 8px 32px rgba(60, 0, 10, 0.6), inset 0 1px 0 rgba(255, 100, 100, 0.12);
+    }
+
+    .btn-glow {
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.18s ease, box-shadow 0.25s ease;
+    }
+    .btn-glow:hover:not(:disabled) {
+      transform: translateY(-2px) scale(1.02);
+    }
+    .btn-glow:active:not(:disabled) {
+      transform: translateY(1px) scale(0.98);
+    }
+    .btn-glow:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    #three-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+    }
+
+    /* Sparkler / Lusis particle overlay */
+    #sparkler-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 60;
+    }
+
+    /* VR Split Lens Vignette Overlay when VR Stereo mode is active */
+    #vr-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      display: none;
+      box-shadow: inset 0 0 120px 30px rgba(0,0,0,0.85);
+      border: 2px solid rgba(0, 245, 212, 0.35);
+    }
+    #vr-overlay::before {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: linear-gradient(to bottom, transparent, rgba(0, 245, 212, 0.4), transparent);
+      transform: translateX(-50%);
+    }
+    .vr-active #vr-overlay {
+      display: block;
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb { background: rgba(0, 245, 212, 0.45); border-radius: 99px; }
+    .mode-part2 ::-webkit-scrollbar-thumb { background: rgba(239, 68, 68, 0.55); }
+
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 12px rgba(0, 245, 212, 0.45); }
+      50% { box-shadow: 0 0 26px rgba(16, 185, 129, 0.9); }
+    }
+    .pulse-roll { animation: pulseBorder 2s infinite; }
+
+    .dice-face-anim {
+      animation: diceShake 0.45s cubic-bezier(.36,.07,.19,.97) both;
+    }
+    @keyframes diceShake {
+      10%, 90% { transform: translate3d(-2px, -4px, 0) rotate(-12deg); }
+      20%, 80% { transform: translate3d(3px, 2px, 0) rotate(14deg); }
+      30%, 50%, 70% { transform: translate3d(-4px, -6px, 0) rotate(-18deg); }
+      40%, 60% { transform: translate3d(4px, 3px, 0) rotate(18deg); }
+    }
+  </style>
+</head>
+<body class="w-screen h-screen overflow-hidden bg-gray-950 text-white select-none">
+
+  <!-- 3D Three.js World Canvas -->
+  <div id="three-container"></div>
+
+  <!-- VR Headset Overlay Frame -->
+  <div id="vr-overlay">
+    <div class="absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/60 text-[10px] font-display tracking-widest text-teal-300 border border-teal-400/40">
+      3D VR PERSPECTIVE ACTIVE • DRAG TO LOOK
+    </div>
+  </div>
+
+  <!-- Sparkler (Lusis) Particle Overlay -->
+  <canvas id="sparkler-canvas"></canvas>
+
+  <!-- TOP HUD BAR -->
+  <header class="fixed top-2 left-2 right-2 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Title & Mode Pill -->
+    <div class="glass-panel pointer-events-auto rounded-2xl px-3 py-2 flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 via-teal-500 to-cyan-600 flex items-center justify-center shadow-lg" id="mode-icon-box">
+        <i class="fa-solid fa-mask text-lg text-gray-950" id="mode-icon"></i>
+      </div>
+      <div>
+        <h1 class="font-display text-xs sm:text-sm md:text-base font-extrabold tracking-wider rainbow-text leading-tight">
+          AVENGERS: DOOMSDAY MONOPOLY
+        </h1>
+        <p class="text-[10px] sm:text-xs text-teal-300/90 font-semibold" id="mode-subtitle">
+          PART 1 • 3D VR MULTIVERSE EDITION
+        </p>
+      </div>
+    </div>
+
+    <!-- Player Stats HUD -->
+    <div class="glass-panel pointer-events-auto rounded-2xl px-3 py-1.5 flex items-center gap-3 sm:gap-5 text-xs sm:text-sm">
+      <div class="flex items-center gap-1.5" title="Player Lives">
+        <i class="fa-solid fa-heart text-rose-500 animate-pulse"></i>
+        <span class="font-display font-bold text-rose-300" id="hud-lives">7</span>
+      </div>
+      <div class="flex items-center gap-1.5" title="Pesos (₱)">
+        <span class="text-emerald-400 font-bold">₱</span>
+        <span class="font-display font-bold text-emerald-300" id="hud-money">30,000</span>
+      </div>
+      <div class="flex items-center gap-1.5" title="Level">
+        <i class="fa-solid fa-bolt text-amber-400"></i>
+        <span class="font-display font-bold text-amber-300">LVL <span id="hud-level">1</span></span>
+      </div>
+      <div class="hidden sm:flex items-center gap-1.5" title="Properties Owned">
+        <i class="fa-solid fa-city text-cyan-400"></i>
+        <span class="font-display font-bold text-cyan-200" id="hud-props">0</span>
+      </div>
+      <div class="hidden md:flex items-center gap-1.5" title="Houses & Hotels">
+        <i class="fa-solid fa-house-chimney text-teal-300"></i>
+        <span class="font-display font-bold text-teal-200"><span id="hud-houses">0</span>/<span id="hud-hotels">0</span></span>
+      </div>
+    </div>
+
+    <!-- Utility Controls -->
+    <div class="glass-panel pointer-events-auto rounded-2xl p-1.5 flex items-center gap-1.5">
+      <button id="btn-switch-part" class="btn-glow px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 text-xs font-bold flex items-center gap-1.5 shadow">
+        <i class="fa-solid fa-biohazard"></i>
+        <span class="hidden sm:inline" id="btn-switch-label">Part 2: RE</span>
+      </button>
+      <button id="btn-vr-toggle" class="btn-glow px-2.5 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-cyan-400/40 text-xs font-bold flex items-center gap-1.5" title="Toggle 3D VR Camera">
+        <i class="fa-solid fa-vr-cardboard text-cyan-300"></i>
+        <span class="hidden sm:inline" id="btn-vr-label">VR</span>
+      </button>
+      <button id="btn-monsters-dossier" class="btn-glow px-2.5 py-1.5 rounded-xl bg-red-900/70 hover:bg-red-800/90 border border-red-400/40 text-xs font-bold flex items-center gap-1.5" title="100 RE Monsters + Dr. Doom Dossier">
+        <i class="fa-solid fa-skull-crossbones text-red-300"></i>
+        <span class="hidden md:inline">100</span>
+      </button>
+      <button id="btn-log-toggle" class="btn-glow p-1.5 w-8 h-8 rounded-xl bg-slate-800/90 border border-white/15 text-xs" title="Audit Log">
+        <i class="fa-solid fa-scroll text-amber-300"></i>
+      </button>
+      <button id="btn-music-toggle" class="btn-glow p-1.5 w-8 h-8 rounded-xl bg-slate-800/90 border border-white/15 text-xs" title="Toggle Music">
+        <i class="fa-solid fa-music text-emerald-300" id="icon-music"></i>
+      </button>
+      <button id="btn-voice-toggle" class="btn-glow p-1.5 w-8 h-8 rounded-xl bg-slate-800/90 border border-white/15 text-xs" title="Toggle AI Voices">
+        <i class="fa-solid fa-volume-high text-teal-300" id="icon-voice"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- RIGHT COMPACT AUDIT LOG (Collapsible) -->
+  <aside id="log-drawer" class="fixed top-20 right-2 z-20 w-72 sm:w-80 max-h-[55vh] glass-panel rounded-2xl p-3 flex flex-col gap-2 translate-x-[120%] transition-transform duration-300">
+    <div class="flex items-center justify-between border-b border-white/10 pb-2">
+      <div class="flex items-center gap-2 text-xs font-display font-bold tracking-wider text-teal-300">
+        <i class="fa-solid fa-clock-rotate-left"></i> AUDIT & EVENT LOG
+      </div>
+      <div class="flex gap-2">
+        <button id="btn-clear-log" class="text-[10px] text-rose-400 hover:text-rose-300 font-semibold">Clear</button>
+        <button id="btn-close-log" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+    </div>
+    <div id="log-list" class="overflow-y-auto flex-1 flex flex-col gap-1.5 text-xs pr-1"></div>
+  </aside>
+
+  <!-- NON-BLOCKING TOAST / ANNOUNCER BANNER -->
+  <div id="toast-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-all duration-300 scale-95 max-w-md w-[92%]">
+    <div class="glass-panel rounded-2xl px-4 py-2.5 text-center border border-teal-400/50 shadow-2xl">
+      <p class="text-[11px] uppercase tracking-widest font-display text-amber-300 mb-0.5" id="toast-speaker">DR. DOOM</p>
+      <p class="text-xs sm:text-sm font-semibold text-white" id="toast-msg">Welcome to Battleworld!</p>
+    </div>
+  </div>
+
+  <!-- BOTTOM ACTION BAR -->
+  <footer class="fixed bottom-3 left-2 right-2 z-20 flex flex-wrap items-end justify-center gap-2 pointer-events-none">
+    <!-- Current Tile Quick Card -->
+    <div class="glass-panel pointer-events-auto rounded-2xl px-3.5 py-2 flex items-center gap-3 max-w-xs sm:max-w-sm">
+      <div class="w-3 h-10 rounded-full bg-teal-400" id="tile-color-bar"></div>
+      <div class="min-w-0">
+        <p class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold" id="tile-owner-label">START / GO</p>
+        <p class="text-xs sm:text-sm font-bold text-white truncate" id="tile-name-label">GO • Multiverse Gate</p>
+        <p class="text-[11px] text-emerald-300 font-semibold" id="tile-detail-label">Bonus: ₱5,000 + Level Up</p>
+      </div>
+    </div>
+
+    <!-- Main Roll Dice Control & Action Buttons -->
+    <div class="glass-panel pointer-events-auto rounded-2xl p-2 flex items-center gap-2.5">
+      <!-- Dice visual badge -->
+      <div id="dice-box" class="w-12 h-12 rounded-xl bg-gradient-to-br from-slate-800 to-slate-900 border-2 border-teal-400/60 flex flex-col items-center justify-center shadow-inner">
+        <span class="font-display text-lg font-black text-teal-300 leading-none" id="dice-value">-</span>
+        <span class="text-[9px] text-amber-300 font-bold leading-none mt-0.5" id="dice-bounces">0x</span>
+      </div>
+
+      <button id="btn-roll" class="btn-glow pulse-roll px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-500 text-gray-950 font-display font-black text-sm tracking-wider shadow-lg flex items-center gap-2">
+        <i class="fa-solid fa-dice text-lg"></i>
+        <span>ROLL DICE</span>
+      </button>
+
+      <button id="btn-action-primary" class="hidden btn-glow px-4 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-gray-950 font-display font-extrabold text-xs tracking-wide shadow-lg">
+        BUY
+      </button>
+
+      <button id="btn-setup" class="btn-glow p-3 rounded-xl bg-slate-800/90 border border-white/15 text-xs hover:bg-slate-700" title="Game Setup / Restart">
+        <i class="fa-solid fa-gear text-slate-300"></i>
+      </button>
+    </div>
+  </footer>
+
+  <!-- SETUP / DIFFICULTY MODAL -->
+  <div id="setup-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+    <div class="glass-panel rounded-3xl max-w-lg w-full p-6 border border-teal-400/40 shadow-2xl relative overflow-hidden">
+      <div class="absolute -top-20 -right-20 w-48 h-48 rounded-full bg-emerald-500/20 blur-3xl pointer-events-none"></div>
+      <div class="text-center mb-5">
+        <p class="text-[11px] font-display tracking-[0.25em] text-teal-400 uppercase mb-1">3D VR Interactive Board Game</p>
+        <h2 class="font-display text-2xl sm:text-3xl font-black rainbow-text">DOOMSDAY MONOPOLY</h2>
+        <p class="text-xs text-slate-300 mt-1">Choose your realm & difficulty to face Dr. Doom and the 100 RE Monsters!</p>
+      </div>
+
+      <!-- Realm Selector -->
+      <div class="grid grid-cols-2 gap-2.5 mb-5">
+        <button data-part="1" class="setup-part-btn p-3 rounded-2xl border-2 border-emerald-400 bg-emerald-500/15 text-left transition">
+          <div class="flex items-center gap-2 font-display text-xs font-bold text-emerald-300">
+            <i class="fa-solid fa-mask"></i> PART 1
+          </div>
+          <p class="text-[11px] text-slate-200 font-semibold mt-1">Avengers: Doomsday</p>
+          <p class="text-[10px] text-slate-400">Latveria, Kamar-Taj, Bifrost</p>
+        </button>
+        <button data-part="2" class="setup-part-btn p-3 rounded-2xl border border-white/15 bg-slate-900/60 text-left transition">
+          <div class="flex items-center gap-2 font-display text-xs font-bold text-red-400">
+            <i class="fa-solid fa-biohazard"></i> PART 2
+          </div>
+          <p class="text-[11px] text-slate-200 font-semibold mt-1">100 RE Monsters</p>
+          <p class="text-[10px] text-slate-400">Raccoon City + Dr. Doom Boss</p>
+        </button>
+      </div>
+
+      <!-- Difficulty Selector -->
+      <p class="text-[11px] font-display tracking-wider text-slate-300 mb-2">SELECT DIFFICULTY</p>
+      <div class="grid grid-cols-3 gap-2 mb-6">
+        <button data-diff="easy" class="setup-diff-btn p-2.5 rounded-xl border border-white/15 bg-slate-900/60 text-center transition">
+          <p class="font-display text-xs font-bold text-emerald-300">EASY</p>
+          <p class="text-[10px] text-slate-300">₱50,000</p>
+          <p class="text-[10px] text-rose-300">10 Lives</p>
+        </button>
+        <button data-diff="medium" class="setup-diff-btn p-2.5 rounded-xl border-2 border-teal-400 bg-teal-500/20 text-center transition">
+          <p class="font-display text-xs font-bold text-teal-300">MEDIUM</p>
+          <p class="text-[10px] text-slate-300">₱30,000</p>
+          <p class="text-[10px] text-rose-300">7 Lives</p>
+        </button>
+        <button data-diff="hard" class="setup-diff-btn p-2.5 rounded-xl border border-white/15 bg-slate-900/60 text-center transition">
+          <p class="font-display text-xs font-bold text-rose-400">HARD</p>
+          <p class="text-[10px] text-slate-300">₱15,000</p>
+          <p class="text-[10px] text-rose-300">5 Lives</p>
+        </button>
+      </div>
+
+      <button id="btn-start-game" class="btn-glow w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-500 text-gray-950 font-display font-black text-sm tracking-widest shadow-xl">
+        ENTER 3D VR ARENA
+      </button>
+    </div>
+  </div>
+
+  <!-- CARD / EVENT MODAL (Community Chest, Chance, Game Over, Victory) -->
+  <div id="event-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-5 text-center border border-amber-400/50 shadow-2xl" onclick="event.stopPropagation()">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-gray-950 text-2xl mb-3 shadow-lg" id="event-modal-icon">
+        <i class="fa-solid fa-star"></i>
+      </div>
+      <p class="text-[11px] font-display tracking-widest uppercase text-amber-300 mb-1" id="event-modal-tag">CHANCE CARD</p>
+      <h3 class="font-display text-lg sm:text-xl font-black text-white mb-2" id="event-modal-title">Multiverse Power</h3>
+      <p class="text-xs sm:text-sm text-slate-200 mb-4 leading-relaxed" id="event-modal-desc">Description goes here.</p>
+      <button id="btn-close-event" class="btn-glow px-6 py-2.5 rounded-xl bg-teal-400 text-gray-950 font-display font-bold text-xs tracking-wider">
+        CONTINUE
+      </button>
+    </div>
+  </div>
+
+  <!-- 100 RESIDENT EVIL MONSTERS + DR. DOOM DOSSIER MODAL -->
+  <div id="dossier-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-6">
+    <div class="glass-panel rounded-3xl max-w-3xl w-full max-h-[85vh] flex flex-col p-4 sm:p-5 border border-red-500/40" onclick="event.stopPropagation()">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
+        <div>
+          <h3 class="font-display text-base sm:text-lg font-black text-red-400 flex items-center gap-2">
+            <i class="fa-solid fa-biohazard"></i> 100 RESIDENT EVIL MONSTERS + DR. DOOM
+          </h3>
+          <p class="text-[11px] text-slate-400">Umbrella Biohazard & Multiverse Threat Dossier (Part 2 Boss Roster)</p>
+        </div>
+        <button id="btn-close-dossier" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="my-3 flex gap-2">
+        <input id="dossier-search" type="text" placeholder="Search monster name (e.g. Nemesis, Doom, Tyrant, Licker)..." class="flex-1 bg-slate-900/90 border border-red-500/30 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-400" />
+        <span class="px-3 py-2 rounded-xl bg-red-950/60 border border-red-500/30 text-xs font-display font-bold text-red-300" id="dossier-count">101</span>
+      </div>
+      <div id="dossier-grid" class="overflow-y-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pr-1"></div>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+       1. GAME DATA: PART 1 (AVENGERS: DOOMSDAY) & PART 2 (100 RE MONSTERS)
+    ===================================================================== */
+    const DIFFICULTIES = {
+      easy:   { label: 'Easy',   startMoney: 50000, lives: 10, rentMult: 0.75, goBonus: 6000 },
+      medium: { label: 'Medium', startMoney: 30000, lives: 7,  rentMult: 1.0,  goBonus: 5000 },
+      hard:   { label: 'Hard',   startMoney: 15000, lives: 5,  rentMult: 1.45, goBonus: 4000 }
+    };
+
+    const PART1_TILES = [
+      { name: 'GO • Multiverse Gate', type: 'go', color: '#00f5d4', price: 0, rent: 0, desc: 'Bonus ₱ + Level Up' },
+      { name: 'Kamar-Taj Sanctum', type: 'prop', color: '#10b981', price: 4000, rent: 1400, hero: 'Doctor Strange' },
+      { name: 'Community Chest', type: 'chest', color: '#facc15', price: 0, rent: 0 },
+      { name: 'Quantum Realm Lab', type: 'prop', color: '#06b6d4', price: 4500, rent: 1600, hero: 'Ant-Man' },
+      { name: 'Doom Ambush!', type: 'boss', color: '#ef4444', price: 0, rent: 2000, hero: 'Dr. Doom' },
+      { name: 'Stark Ruin Tower', type: 'prop', color: '#3b82f6', price: 5500, rent: 1900, hero: 'Iron Man Legacy' },
+      { name: 'Chance • Rift', type: 'chance', color: '#a855f7', price: 0, rent: 0 },
+      { name: 'Wakanda Citadel', type: 'prop', color: '#8b5cf6', price: 6000, rent: 2200, hero: 'Black Panther' },
+      { name: 'New Asgard Port', type: 'prop', color: '#0ea5e9', price: 6200, rent: 2300, hero: 'Thor' },
+      { name: 'Chance • Nexus', type: 'chance', color: '#a855f7', price: 0, rent: 0 },
+      { name: 'Latveria Border', type: 'prop', color: '#10b981', price: 7000, rent: 2600, hero: 'Scarlet Witch' },
+      { name: 'Multiverse Bifrost', type: 'prop', color: '#ec4899', price: 7500, rent: 2800, hero: 'Spider-Man' },
+      { name: 'Community Chest', type: 'chest', color: '#facc15', price: 0, rent: 0 },
+      { name: 'Shield Helicarrier', type: 'prop', color: '#38bdf8', price: 8000, rent: 3000, hero: 'Captain America' },
+      { name: 'Doom Bot Outpost', type: 'boss', color: '#ef4444', price: 0, rent: 2500, hero: 'Dr. Doom' },
+      { name: 'X-Mansion Ruins', type: 'prop', color: '#f59e0b', price: 8500, rent: 3200, hero: 'Multiverse Ally' },
+      { name: 'Chance • Time Stone', type: 'chance', color: '#a855f7', price: 0, rent: 0 },
+      { name: 'Castle Doom Citadel', type: 'prop', color: '#059669', price: 9500, rent: 3600, hero: 'Victor Von Doom' },
+      { name: 'Community Chest', type: 'chest', color: '#facc15', price: 0, rent: 0 },
+      { name: "Doom's Throne Room", type: 'prop', color: '#f43f5e', price: 11000, rent: 4200, hero: 'Supreme Doom' }
+    ];
+
+    const PART2_TILES = [
+      { name: 'GO • Safe Room', type: 'go', color: '#ef4444', price: 0, rent: 0, desc: 'Bonus ₱ + Level Up' },
+      { name: 'Raccoon City Street', type: 'prop', color: '#dc2626', price: 4200, rent: 1500, hero: 'Leon Kennedy' },
+      { name: 'Supply Crate', type: 'chest', color: '#facc15', price: 0, rent: 0 },
+      { name: 'RPD Police Station', type: 'prop', color: '#b91c1c', price: 4800, rent: 1700, hero: 'Claire Redfield' },
+      { name: 'Nemesis Ambush!', type: 'boss', color: '#991b1b', price: 0, rent: 2300, hero: 'Nemesis T-Type' },
+      { name: 'Spencer Mansion', type: 'prop', color: '#f97316', price: 5600, rent: 2000, hero: 'Jill Valentine' },
+      { name: 'Chance • T-Virus', type: 'chance', color: '#a855f7', price: 0, rent: 0 },
+      { name: 'Arklay Forest', type: 'prop', color: '#15803d', price: 6200, rent: 2300, hero: 'Chris Redfield' },
+      { name: 'Clock Tower', type: 'prop', color: '#be123c', price: 6600, rent: 2500, hero: 'Ada Wong' },
+      { name: 'Chance • Herb', type: 'chance', color: '#a855f7', price: 0, rent: 0 },
+      { name: 'Umbrella Hive Lab', type: 'prop', color: '#ef4444', price: 7400, rent: 2800, hero: 'Albert Wesker' },
+      { name: 'Castle Dimitrescu', type: 'prop', color: '#9f1239', price: 7800, rent: 3000, hero: 'Lady Dimitrescu' },
+      { name: 'Supply Crate', type: 'chest', color: '#facc15', price: 0, rent: 0 },
+      { name: 'NEST Bio-Lab', type: 'prop', color: '#e11d48', price: 8400, rent: 3200, hero: 'William Birkin' },
+      { name: 'Dr. Doom Invasion!', type: 'boss', color: '#10b981', price: 0, rent: 2800, hero: 'Dr. Doom' },
+      { name: 'Baker Estate', type: 'prop', color: '#b45309', price: 8800, rent: 3400, hero: 'Ethan Winters' },
+      { name: 'Chance • Portal', type: 'chance', color: '#a855f7', price: 0, rent: 0 },
+      { name: 'Mother Miranda Shrine', type: 'prop', color: '#7f1d1d', price: 9600, rent: 3800, hero: 'Miranda' },
+      { name: 'Supply Crate', type: 'chest', color: '#facc15', price: 0, rent: 0 },
+      { name: "Doom's Bio-Citadel", type: 'prop', color: '#10b981', price: 11500, rent: 4500, hero: 'Doom + 100 RE' }
+    ];
+
+    // Generate the 100 Resident Evil Monsters + Dr. Doom Supreme Boss
+    const BASE_RE_MONSTERS = [
+      'Nemesis T-Type', 'Tyrant T-002', 'Mr. X (T-103)', 'William Birkin G1', 'William Birkin G2',
+      'William Birkin G3', 'William Birkin G4', 'William Birkin G5', 'Licker', 'Hunter Alpha',
+      'Hunter Beta', 'Hunter Gamma', 'Cerberus (Zombie Dog)', 'Lady Dimitrescu', 'Bela Dimitrescu',
+      'Cassandra Dimitrescu', 'Daniela Dimitrescu', 'Mother Miranda', 'Salvatore Moreau', 'Karl Heisenberg',
+      'Donna Beneviento', 'Jack Baker', 'Marguerite Baker', 'Lucas Baker', 'Eveline',
+      'Albert Wesker (Uroboros)', 'Alexia Ashford', 'Oswald E. Spencer', 'Yawn (Giant Snake)', 'Black Tiger',
+      'Crimson Head', 'Regenerador', 'Iron Maiden', 'Dr. Salvador', 'Verdugo',
+      'El Gigante', 'Bitores Mendez', 'Ramon Salazar', 'Osmund Saddler', 'U-3 (It)',
+      'Garrador', 'Novistador', 'Colmillos', 'Del Lago', 'Krauser (Mutated)',
+      'Executioner Majini', 'Popokarimu', 'Uroboros Aheri', 'Ndesu', 'Chainsaw Majini',
+      'Reaper', 'Bui Kichwa', 'Bandersnatch', 'Nosferatu', 'Sweepers',
+      'Drain Deimos', 'Brain Sucker', 'Grave Digger', 'Ivies (Plant 43)', 'Plant 42',
+      'Web Spinner', 'Chimera', 'Neptune (Shark)', 'Lisa Trevor', 'Forest Speyer',
+      'Proto Tyrant (T-001)', 'Queen Leech', 'Stinger (Scorpion)', 'Centurion', 'Mimicry Marcus',
+      'Eliminator', 'Lurker (Frog)', 'Plague Crawler', 'T-Abyss Ooze', 'Scagdead',
+      'Draghignazzo', 'Malacoda', 'Wall Blister', 'Rasklapanje', 'Ustanak',
+      'Lepotitsa', 'Haoss', 'Brzak', 'Ogroman', 'Iluzija',
+      'Simmons (T-Rex)', 'Morpheus D. Duvall', 'Tyrant R', 'Hypnos-T Type', 'Nyx',
+      'Thanatos', 'G-Adult', 'Pale Head', 'Gamma Hunter II', 'Molded (Four-Legged)',
+      'Fat Molded', 'Varcolac Alpha', 'Urias Strajer', 'Soldat Panzer', 'Sturm'
+    ];
+
+    const FULL_DOSSIER = [
+      { id: 0, name: 'DR. DOOM (Supreme Boss)', threat: 'OMEGA', origin: 'Latveria / Multiverse', desc: 'Ruler of Battleworld invading BOTH Part 1 & Part 2!' },
+      ...BASE_RE_MONSTERS.map((name, i) => ({
+        id: i + 1,
+        name,
+        threat: i < 15 ? 'EXTREME' : (i < 45 ? 'HIGH' : 'DANGER'),
+        origin: i < 25 ? 'Raccoon City / Village' : (i < 60 ? 'Spencer / Umbrella Labs' : 'Bio-Outbreak Sector'),
+        desc: `B.O.W. #${String(i + 1).padStart(3, '0')} — Active threat in Part 2 Monopoly.`
+      }))
+    ];
+
+    const CHANCE_CARDS = [
+      { title: 'Doctor Strange Shield!', desc: 'You gain a Multiverse Shield blocking your next -1 Life hit.', effect: (g) => { g.shield = true; } },
+      { title: 'Time Stone Surge!', desc: 'Teleport straight to GO (Start) and collect your GO Bonus + Level Up!', effect: (g) => { movePlayerTo(0, true); } },
+      { title: 'Double Dice Fortune!', desc: 'The Quantum Realm grants you an instant +₱6,000 bonus!', effect: (g) => { g.money += 6000; spawnFireworks(); } },
+      { title: 'Green Herb Healing!', desc: 'Recover +2 Lives and push Dr. Doom back!', effect: (g) => { g.lives += 2; spawnFireworks(); } },
+      { title: 'Dr. Doom Tax Trap!', desc: 'Pay ₱2,500 emergency shield repair fee.', effect: (g) => { g.money = Math.max(0, g.money - 2500); } }
+    ];
+
+    const CHEST_CARDS = [
+      { title: 'Stark Supply Drop!', desc: 'Collect ₱5,500 in Avengers funding.', effect: (g) => { g.money += 5500; spawnFireworks(); } },
+      { title: 'Victory Over Doom!', desc: 'Your allies defeated a Doom Bot squad! Gain +1 Life.', effect: (g) => { g.lives += 1; spawnFireworks(); } },
+      { title: 'Free Safe Upgrade!', desc: 'Collect ₱3,500 property renovation grant.', effect: (g) => { g.money += 3500; } },
+      { title: 'Multiverse Bounty!', desc: 'A rival fell into your trap: +₱4,500 & +1 Life!', effect: (g) => { g.money += 4500; g.lives += 1; spawnFireworks(); } }
+    ];
+
+    /* =====================================================================
+       2. GLOBAL STATE & PERSISTENCE
+    ===================================================================== */
+    const state = {
+      part: 1, // 1 = Avengers: Doomsday, 2 = 100 RE Monsters
+      diff: 'medium',
+      money: 30000,
+      lives: 7,
+      level: 1,
+      pos: 0,
+      aiPos: 10, // Dr. Doom / Boss token position
+      shield: false,
+      vrMode: false,
+      musicOn: true,
+      voiceOn: true,
+      busy: false,
+      owners: {}, // tileIndex -> 'player' | 'ai'
+      houses: {}, // tileIndex -> 0..3 (3 = hotel)
+      logs: []
+    };
+
+    try {
+      const savedLogs = localStorage.getItem('doomsday_monopoly_logs');
+      if (savedLogs) state.logs = JSON.parse(savedLogs);
+    } catch (e) {}
+
+    function getTiles() {
+      return state.part === 1 ? PART1_TILES : PART2_TILES;
+    }
+
+    function addLog(text, type = 'info') {
+      const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      state.logs.unshift({ time, text, type, part: state.part });
+      if (state.logs.length > 40) state.logs.pop();
+      try { localStorage.setItem('doomsday_monopoly_logs', JSON.stringify(state.logs)); } catch (e) {}
+      renderLogs();
+    }
+
+    function renderLogs() {
+      const el = document.getElementById('log-list');
+      if (!el) return;
+      if (!state.logs.length) {
+        el.innerHTML = `<p class="text-slate-500 text-center py-4">No events yet. Roll the dice!</p>`;
+        return;
+      }
+      el.innerHTML = state.logs.map(l => {
+        const color = l.type === 'win' ? 'text-emerald-300 border-emerald-500/30'
+                    : l.type === 'danger' ? 'text-rose-300 border-rose-500/30'
+                    : l.type === 'boss' ? 'text-amber-300 border-amber-500/30'
+                    : 'text-slate-200 border-white/10';
+        return `<div class="p-2 rounded-xl bg-slate-900/70 border ${color}">
+          <div class="flex justify-between text-[9px] text-slate-400 mb-0.5">
+            <span>PART ${l.part}</span><span>${l.time}</span>
+          </div>
+          <p class="leading-snug">${l.text}</p>
+        </div>`;
+      }).join('');
+    }
+
+    /* =====================================================================
+       3. AUDIO: PROCEDURAL MUSIC, SFX & AI VOICES (WEB SPEECH API)
+    ===================================================================== */
+    let audioCtx = null;
+    let musicTimer = null;
+    let musicStep = 0;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playTone(freq, dur = 0.15, type = 'sine', vol = 0.08) {
+      if (!audioCtx || !state.musicOn) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch (e) {}
+    }
+
+    function sfxDiceBounce() { playTone(320 + Math.random() * 140, 0.06, 'triangle', 0.12); }
+    function sfxCash() { playTone(880, 0.12, 'sine', 0.1); setTimeout(() => playTone(1320, 0.2, 'sine', 0.1), 90); }
+    function sfxBoom() { playTone(95, 0.45, 'sawtooth', 0.16); setTimeout(() => playTone(65, 0.5, 'square', 0.1), 80); }
+    function sfxLevelUp() {
+      [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, 0.22, 'triangle', 0.11), i * 110));
+    }
+
+    function startMusicLoop() {
+      if (musicTimer) clearInterval(musicTimer);
+      musicTimer = setInterval(() => {
+        if (!state.musicOn || !audioCtx || audioCtx.state !== 'running') return;
+        if (state.part === 1) {
+          // Doom March synth bass
+          const notes = [110, 110, 130.8, 103.8, 98, 98, 110, 123.5];
+          const n = notes[musicStep % notes.length];
+          playTone(n, 0.36, 'sawtooth', 0.03);
+          if (musicStep % 2 === 0) playTone(n * 2, 0.18, 'triangle', 0.015);
+        } else {
+          // Eerie Resident Evil dark pulse
+          const notes = [73.4, 77.8, 69.3, 65.4];
+          const n = notes[musicStep % notes.length];
+          playTone(n, 0.55, 'sawtooth', 0.035);
+          if (musicStep % 4 === 0) playTone(311.1, 0.4, 'sine', 0.02);
+        }
+        musicStep++;
+      }, 520);
+    }
+
+    function speakVoice(text, role = 'doom') {
+      showToast(role === 'doom' ? 'DR. DOOM' : (role === 're' ? 'UMBRELLA AI' : 'AVENGERS HQ'), text);
+      if (!state.voiceOn || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        const voices = window.speechSynthesis.getVoices();
+        const asianOrEn = voices.filter(v => /en|fil|tl|ja|ko|zh/i.test(v.lang));
+        if (asianOrEn.length) u.voice = asianOrEn[Math.floor(Math.random() * asianOrEn.length)];
+        u.pitch = role === 'doom' ? 0.55 : (role === 're' ? 0.72 : 1.08);
+        u.rate = role === 'doom' ? 0.88 : 1.0;
+        u.volume = 0.85;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    let toastTimer = null;
+    function showToast(speaker, msg) {
+      const el = document.getElementById('toast-banner');
+      document.getElementById('toast-speaker').textContent = speaker;
+      document.getElementById('toast-msg').textContent = msg;
+      el.classList.remove('opacity-0', 'scale-95');
+      el.classList.add('opacity-100', 'scale-100');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('opacity-0', 'scale-95');
+        el.classList.remove('opacity-100', 'scale-100');
+      }, 3600);
+    }
+
+    /* =====================================================================
+       4. SPARKLER (LUSIS) PARTICLE TRAIL & FIREWORKS OVERLAY
+    ===================================================================== */
+    const spCanvas = document.getElementById('sparkler-canvas');
+    const spCtx = spCanvas.getContext('2d');
+    const particles = [];
+
+    function resizeSparkler() {
+      spCanvas.width = window.innerWidth;
+      spCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeSparkler);
+    resizeSparkler();
+
+    function emitSparks(x, y, count = 3, burst = false) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = burst ? (Math.random() * 6 + 2) : (Math.random() * 2 + 0.5);
+        const palette = state.part === 1
+          ? ['#00f5d4', '#10b981', '#facc15', '#ffffff']
+          : ['#ef4444', '#f97316', '#facc15', '#10b981'];
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - (burst ? 1.5 : 0.4),
+          life: 1,
+          decay: burst ? 0.018 + Math.random() * 0.015 : 0.03 + Math.random() * 0.025,
+          size: burst ? Math.random() * 3.5 + 1.5 : Math.random() * 2.2 + 0.8,
+          color: palette[Math.floor(Math.random() * palette.length)]
+        });
+      }
+    }
+
+    function spawnFireworks() {
+      for (let k = 0; k < 3; k++) {
+        emitSparks(
+          window.innerWidth * (0.25 + Math.random() * 0.5),
+          window.innerHeight * (0.2 + Math.random() * 0.35),
+          28,
+          true
+        );
+      }
+    }
+
+    window.addEventListener('pointermove', (e) => {
+      emitSparks(e.clientX, e.clientY, 2, false);
+    });
+
+    function animateSparkler() {
+      spCtx.clearRect(0, 0, spCanvas.width, spCanvas.height);
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.06;
+        p.life -= p.decay;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        spCtx.globalAlpha = p.life;
+        spCtx.fillStyle = p.color;
+        spCtx.beginPath();
+        spCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        spCtx.fill();
+      }
+      spCtx.globalAlpha = 1;
+      requestAnimationFrame(animateSparkler);
+    }
+    animateSparkler();
+
+    /* =====================================================================
+       5. THREE.JS 3D VR BOARD ENGINE
+    ===================================================================== */
+    let scene, camera, renderer, boardGroup, centerMonument, playerToken, aiToken;
+    const tileMeshes = [];
+    const tilePositions = []; // 20 coordinates in 3D world
+    const houseGroups = {};
+
+    // Orbit drag camera state
+    let camYaw = Math.PI * 0.25;
+    let camPitch = 0.68;
+    let camDist = 22;
+    let isDragging = false, lastX = 0, lastY = 0;
+
+    function computeBoardCoords() {
+      tilePositions.length = 0;
+      const step = 2.6;
+      const half = 2.5 * step; // 6.5
+      // Bottom side (0..5): right to left
+      for (let i = 0; i < 5; i++) tilePositions.push({ x: half - i * step, z: half });
+      // Left side (5..10): bottom to top
+      for (let i = 0; i < 5; i++) tilePositions.push({ x: -half, z: half - i * step });
+      // Top side (10..15): left to right
+      for (let i = 0; i < 5; i++) tilePositions.push({ x: -half + i * step, z: -half });
+      // Right side (15..20): top to bottom
+      for (let i = 0; i < 5; i++) tilePositions.push({ x: half, z: -half + i * step });
+    }
+
+    function createTileTexture(tile, index) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0a1220';
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Header color band
+      ctx.fillStyle = tile.color;
+      ctx.fillRect(0, 0, 256, 48);
+
+      // Border glow
+      ctx.strokeStyle = tile.color;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, 248, 248);
+
+      // Tile index
+      ctx.fillStyle = '#020617';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`#${index + 1}`, 128, 34);
+
+      // Name wrapped
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 28px sans-serif';
+      const words = tile.name.split(' ');
+      let line = '', y = 105;
+      for (let w of words) {
+        if ((line + w).length > 12) {
+          ctx.fillText(line.trim(), 128, y);
+          line = w + ' ';
+          y += 32;
+        } else {
+          line += w + ' ';
+        }
+      }
+      ctx.fillText(line.trim(), 128, y);
+
+      if (tile.price > 0) {
+        ctx.fillStyle = '#34d399';
+        ctx.font = 'bold 26px sans-serif';
+        ctx.fillText(`₱${tile.price.toLocaleString()}`, 128, 220);
+      } else if (tile.type === 'go') {
+        ctx.fillStyle = '#facc15';
+        ctx.font = 'bold 26px sans-serif';
+        ctx.fillText('START / BONUS', 128, 220);
+      } else {
+        ctx.fillStyle = '#f43f5e';
+        ctx.font = 'bold 22px sans-serif';
+        ctx.fillText(tile.type.toUpperCase(), 128, 220);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function initThree() {
+      const container = document.getElementById('three-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x020812);
+      scene.fog = new THREE.FogExp2(0x020812, 0.022);
+
+      camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 200);
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      // Dynamic Lights
+      const amb = new THREE.AmbientLight(0xffffff, 0.65);
+      scene.add(amb);
+      const keyLight = new THREE.PointLight(0x00f5d4, 2.2, 60);
+      keyLight.position.set(12, 16, 12);
+      keyLight.name = 'keyLight';
+      scene.add(keyLight);
+      const rimLight = new THREE.PointLight(0x10b981, 1.8, 60);
+      rimLight.position.set(-14, 12, -14);
+      rimLight.name = 'rimLight';
+      scene.add(rimLight);
+
+      // Subtle Grid floor
+      const grid = new THREE.GridHelper(60, 30, 0x00f5d4, 0x0b1d2e);
+      grid.position.y = -0.35;
+      grid.name = 'grid';
+      scene.add(grid);
+
+      boardGroup = new THREE.Group();
+      scene.add(boardGroup);
+
+      computeBoardCoords();
+      buildBoard3D();
+
+      // Player Token (Glowing Hero Diamond)
+      const pGeo = new THREE.OctahedronGeometry(0.52, 0);
+      const pMat = new THREE.MeshStandardMaterial({ color: 0x00f5d4, emissive: 0x00f5d4, emissiveIntensity: 0.7, metalness: 0.6, roughness: 0.2 });
+      playerToken = new THREE.Mesh(pGeo, pMat);
+      playerToken.position.set(tilePositions[0].x - 0.35, 0.9, tilePositions[0].z - 0.35);
+      scene.add(playerToken);
+
+      // AI / Dr. Doom Boss Token
+      const aGeo = new THREE.ConeGeometry(0.45, 1.25, 6);
+      const aMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.8, metalness: 0.7, roughness: 0.25 });
+      aiToken = new THREE.Mesh(aGeo, aMat);
+      aiToken.position.set(tilePositions[10].x + 0.35, 0.9, tilePositions[10].z + 0.35);
+      scene.add(aiToken);
+
+      // Drag / Zoom events
+      const dom = renderer.domElement;
+      dom.addEventListener('pointerdown', (e) => { isDragging = true; lastX = e.clientX; lastY = e.clientY; });
+      window.addEventListener('pointerup', () => { isDragging = false; });
+      window.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX; lastY = e.clientY;
+        camYaw -= dx * 0.007;
+        camPitch = Math.max(0.22, Math.min(1.25, camPitch + dy * 0.006));
+      });
+      dom.addEventListener('wheel', (e) => {
+        camDist = Math.max(8, Math.min(34, camDist + e.deltaY * 0.015));
+      }, { passive: true });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function buildBoard3D() {
+      // Clear previous board meshes
+      while (boardGroup.children.length > 0) boardGroup.remove(boardGroup.children[0]);
+      tileMeshes.length = 0;
+
+      // Center Base Platform
+      const baseGeo = new THREE.BoxGeometry(10.4, 0.3, 10.4);
+      const baseMat = new THREE.MeshStandardMaterial({
+        color: state.part === 1 ? 0x051a1d : 0x1e070a,
+        metalness: 0.4, roughness: 0.6
+      });
+      const base = new THREE.Mesh(baseGeo, baseMat);
+      base.position.y = -0.1;
+      boardGroup.add(base);
+
+      // Centerpiece Monument (Doom's Citadel Orb vs Umbrella Biohazard Core)
+      const monGroup = new THREE.Group();
+      const coreGeo = state.part === 1 ? new THREE.IcosahedronGeometry(1.7, 0) : new THREE.TorusKnotGeometry(1.1, 0.32, 64, 10);
+      const coreMat = new THREE.MeshStandardMaterial({
+        color: state.part === 1 ? 0x10b981 : 0xef4444,
+        emissive: state.part === 1 ? 0x059669 : 0x991b1b,
+        emissiveIntensity: 0.65,
+        wireframe: state.part === 1
+      });
+      const core = new THREE.Mesh(coreGeo, coreMat);
+      core.position.y = 2.6;
+      monGroup.add(core);
+
+      const pedGeo = new THREE.CylinderGeometry(2.2, 2.8, 1.0, 8);
+      const pedMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.3 });
+      const ped = new THREE.Mesh(pedGeo, pedMat);
+      ped.position.y = 0.5;
+      monGroup.add(ped);
+
+      centerMonument = monGroup;
+      boardGroup.add(centerMonument);
+
+      // Tiles
+      const tiles = getTiles();
+      const geo = new THREE.BoxGeometry(2.38, 0.32, 2.38);
+      tiles.forEach((tile, i) => {
+        const tex = createTileTexture(tile, i);
+        const sideMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.5, roughness: 0.4 });
+        const topMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.25 });
+        const mesh = new THREE.Mesh(geo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+        const pos = tilePositions[i];
+        mesh.position.set(pos.x, 0, pos.z);
+        boardGroup.add(mesh);
+        tileMeshes.push(mesh);
+
+        // Container for physical 3D houses/hotels
+        const hg = new THREE.Group();
+        hg.position.set(pos.x, 0.2, pos.z);
+        boardGroup.add(hg);
+        houseGroups[i] = hg;
+      });
+
+      // Re-render any existing houses/hotels
+      Object.keys(state.houses).forEach(k => rebuildHousesOnTile(Number(k)));
+
+      // Update environment lighting/fog for Part 1 vs Part 2
+      const bgCol = state.part === 1 ? 0x020b12 : 0x140407;
+      scene.background = new THREE.Color(bgCol);
+      scene.fog = new THREE.FogExp2(bgCol, 0.022);
+      const key = scene.getObjectByName('keyLight');
+      const rim = scene.getObjectByName('rimLight');
+      if (key) key.color.setHex(state.part === 1 ? 0x00f5d4 : 0xef4444);
+      if (rim) rim.color.setHex(state.part === 1 ? 0x10b981 : 0xf97316);
+    }
+
+    function rebuildHousesOnTile(tileIndex) {
+      const hg = houseGroups[tileIndex];
+      if (!hg) return;
+      while (hg.children.length > 0) hg.remove(hg.children[0]);
+      const count = state.houses[tileIndex] || 0;
+      if (count <= 0) return;
+
+      if (count >= 3) {
+        // 3D Hotel Citadel Spire
+        const hGeo = new THREE.BoxGeometry(0.95, 1.85, 0.95);
+        const hMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.45, metalness: 0.6, roughness: 0.2 });
+        const spire = new THREE.Mesh(hGeo, hMat);
+        spire.position.set(0, 0.92, 0);
+        hg.add(spire);
+      } else {
+        // 1 or 2 3D Glowing Houses
+        for (let i = 0; i < count; i++) {
+          const bGeo = new THREE.BoxGeometry(0.55, 0.55, 0.55);
+          const bMat = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x059669, emissiveIntensity: 0.5 });
+          const box = new THREE.Mesh(bGeo, bMat);
+          box.position.set(i === 0 ? -0.45 : 0.45, 0.28, -0.55);
+          hg.add(box);
+        }
+      }
+    }
+
+    let animTime = 0;
+    function animate3D() {
+      requestAnimationFrame(animate3D);
+      animTime += 0.016;
+
+      if (centerMonument) {
+        centerMonument.children[0].rotation.y += 0.008;
+        centerMonument.children[0].rotation.x += 0.004;
+      }
+
+      // Smoothly move tokens
+      const pTarget = tilePositions[state.pos];
+      playerToken.position.x += (pTarget.x - 0.35 - playerToken.position.x) * 0.14;
+      playerToken.position.z += (pTarget.z - 0.35 - playerToken.position.z) * 0.14;
+      playerToken.position.y = 0.85 + Math.sin(animTime * 4) * 0.12;
+      playerToken.rotation.y += 0.03;
+
+      const aTarget = tilePositions[state.aiPos];
+      aiToken.position.x += (aTarget.x + 0.35 - aiToken.position.x) * 0.14;
+      aiToken.position.z += (aTarget.z + 0.35 - aiToken.position.z) * 0.14;
+      aiToken.position.y = 0.85 + Math.cos(animTime * 3.5) * 0.1;
+
+      if (state.vrMode) {
+        // Low-angle immersive first-person VR walkthrough perspective
+        const lookX = playerToken.position.x;
+        const lookZ = playerToken.position.z;
+        camera.position.x = lookX + Math.sin(camYaw) * 5.2;
+        camera.position.z = lookZ + Math.cos(camYaw) * 5.2;
+        camera.position.y = 2.6 + Math.sin(animTime * 2) * 0.08;
+        camera.lookAt(0, 1.0, 0);
+      } else {
+        camera.position.x = Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+        camera.position.y = Math.sin(camPitch) * camDist;
+        camera.position.z = Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+        camera.lookAt(0, 0, 0);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    /* =====================================================================
+       6. CORE GAME LOGIC (DOUBLE-WIN DICE, LIVES, GO BONUS, BUY/UPGRADE)
+    ===================================================================== */
+    function updateHUD() {
+      document.getElementById('hud-lives').textContent = state.lives;
+      document.getElementById('hud-money').textContent = state.money.toLocaleString();
+      document.getElementById('hud-level').textContent = state.level;
+
+      const ownedIndices = Object.keys(state.owners).filter(k => state.owners[k] === 'player');
+      document.getElementById('hud-props').textContent = ownedIndices.length;
+
+      let hCount = 0, htCount = 0;
+      ownedIndices.forEach(k => {
+        const v = state.houses[k] || 0;
+        if (v >= 3) htCount++;
+        else hCount += v;
+      });
+      document.getElementById('hud-houses').textContent = hCount;
+      document.getElementById('hud-hotels').textContent = htCount;
+
+      // Current tile quick card
+      const tile = getTiles()[state.pos];
+      document.getElementById('tile-color-bar').style.background = tile.color;
+      document.getElementById('tile-name-label').textContent = tile.name;
+
+      const owner = state.owners[state.pos];
+      const ownerLabel = document.getElementById('tile-owner-label');
+      const detailLabel = document.getElementById('tile-detail-label');
+      const primaryBtn = document.getElementById('btn-action-primary');
+
+      if (tile.type === 'prop') {
+        if (!owner) {
+          ownerLabel.textContent = `UNOWNED • ${tile.hero}`;
+          detailLabel.textContent = `Price: ₱${tile.price.toLocaleString()} | Rent: ₱${tile.rent.toLocaleString()}`;
+          primaryBtn.textContent = `BUY ₱${tile.price.toLocaleString()}`;
+          primaryBtn.classList.remove('hidden');
+          primaryBtn.disabled = state.money < tile.price;
+        } else if (owner === 'player') {
+          const lv = state.houses[state.pos] || 0;
+          ownerLabel.textContent = `YOURS • ${lv >= 3 ? 'HOTEL' : `${lv} HOUSE(S)`}`;
+          detailLabel.textContent = lv >= 3 ? 'Max Citadel Hotel Built!' : 'Upgrade adds 3D House/Hotel';
+          if (lv < 3) {
+            const upCost = Math.round(tile.price * 0.5);
+            primaryBtn.textContent = lv === 2 ? `HOTEL ₱${upCost.toLocaleString()}` : `HOUSE ₱${upCost.toLocaleString()}`;
+            primaryBtn.classList.remove('hidden');
+            primaryBtn.disabled = state.money < upCost;
+          } else {
+            primaryBtn.classList.add('hidden');
+          }
+        } else {
+          ownerLabel.textContent = 'DR. DOOM OWNED';
+          detailLabel.textContent = `Danger Rent: ₱${tile.rent.toLocaleString()} (-1 Life)`;
+          primaryBtn.classList.add('hidden');
+        }
+      } else {
+        ownerLabel.textContent = tile.type.toUpperCase();
+        detailLabel.textContent = tile.desc || 'Special Multiverse Space';
+        primaryBtn.classList.add('hidden');
+      }
+    }
+
+    function awardGoBonus() {
+      const bonus = DIFFICULTIES[state.diff].goBonus + (state.level * 500);
+      state.money += bonus;
+      state.level += 1;
+      sfxLevelUp();
+      spawnFireworks();
+      addLog(`GO Bonus & Level Up! +₱${bonus.toLocaleString()} (Now LVL ${state.level})`, 'win');
+      speakVoice(`Passed GO! Level ${state.level}! Bonus ${bonus} pesos!`, 'hero');
+    }
+
+    function movePlayerTo(targetIndex, forceBonus = false) {
+      const prev = state.pos;
+      state.pos = targetIndex % 20;
+      if (forceBonus || state.pos < prev) {
+        awardGoBonus();
+      }
+      resolveTile(state.pos);
+      updateHUD();
+    }
+
+    function openEventModal(tag, title, desc, iconClass = 'fa-star') {
+      document.getElementById('event-modal-tag').textContent = tag;
+      document.getElementById('event-modal-title').textContent = title;
+      document.getElementById('event-modal-desc').textContent = desc;
+      document.getElementById('event-modal-icon').innerHTML = `<i class="fa-solid ${iconClass}"></i>`;
+      const m = document.getElementById('event-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function resolveTile(idx) {
+      const tile = getTiles()[idx];
+      const d = DIFFICULTIES[state.diff];
+
+      if (tile.type === 'prop') {
+        const owner = state.owners[idx];
+        if (owner === 'ai') {
+          const rent = Math.round(tile.rent * d.rentMult);
+          state.money = Math.max(0, state.money - rent);
+          if (state.shield) {
+            state.shield = false;
+            addLog(`Shield blocked Dr. Doom's -1 Life hit at ${tile.name}! Paid ₱${rent.toLocaleString()}.`, 'boss');
+            speakVoice('Your Multiverse Shield blocked Dr. Doom!', 'hero');
+          } else {
+            state.lives -= 1;
+            sfxBoom();
+            addLog(`Paid ₱${rent.toLocaleString()} rent & lost -1 Life at ${tile.name}!`, 'danger');
+            speakVoice(`Muntik ka na! Dr. Doom took ${rent} pesos and 1 life!`, 'doom');
+          }
+          checkGameOver();
+        }
+      } else if (tile.type === 'boss') {
+        const dmg = Math.round(tile.rent * d.rentMult);
+        state.money = Math.max(0, state.money - dmg);
+        if (state.shield) {
+          state.shield = false;
+          addLog(`Shield blocked ${tile.hero} Ambush! Paid ₱${dmg.toLocaleString()}.`, 'boss');
+        } else {
+          state.lives -= 1;
+          sfxBoom();
+          const msg = `${tile.hero} ambushed you! -₱${dmg.toLocaleString()} and -1 Life.`;
+          addLog(msg, 'danger');
+          speakVoice(state.part === 2 ? `Biohazard ambush by ${tile.hero}! Minus 1 life!` : `Dr. Doom strikes! Minus 1 life!`, state.part === 2 ? 're' : 'doom');
+          openEventModal('BOSS AMBUSH', tile.name, msg, 'fa-skull-crossbones');
+        }
+        checkGameOver();
+      } else if (tile.type === 'chance') {
+        const card = CHANCE_CARDS[Math.floor(Math.random() * CHANCE_CARDS.length)];
+        card.effect(state);
+        addLog(`CHANCE: ${card.title} — ${card.desc}`, 'boss');
+        speakVoice(card.title, 'hero');
+        openEventModal('CHANCE CARD', card.title, card.desc, 'fa-wand-magic-sparkles');
+      } else if (tile.type === 'chest') {
+        const card = CHEST_CARDS[Math.floor(Math.random() * CHEST_CARDS.length)];
+        card.effect(state);
+        addLog(`CHEST: ${card.title} — ${card.desc}`, 'win');
+        speakVoice(card.title, 'hero');
+        openEventModal('COMMUNITY CHEST', card.title, card.desc, 'fa-box-open');
+      }
+    }
+
+    function takeAiTurn() {
+      const roll = Math.floor(Math.random() * 6) + 1;
+      state.aiPos = (state.aiPos + roll) % 20;
+      const tile = getTiles()[state.aiPos];
+
+      if (tile.type === 'prop') {
+        const owner = state.owners[state.aiPos];
+        if (!owner && Math.random() < 0.42) {
+          state.owners[state.aiPos] = 'ai';
+          addLog(`Dr. Doom claimed ${tile.name}!`, 'boss');
+        } else if (owner === 'player') {
+          const lv = state.houses[state.aiPos] || 0;
+          const rent = Math.round(tile.rent * (1 + lv * 0.45));
+          state.money += rent;
+          state.lives += 1;
+          sfxCash();
+          spawnFireworks();
+          addLog(`Dr. Doom landed on YOUR ${tile.name}! +₱${rent.toLocaleString()} & +1 Life!`, 'win');
+          speakVoice(`Victory! Dr. Doom fell on your property! Plus 1 life!`, 'hero');
+        }
+      }
+      updateHUD();
+    }
+
+    function checkGameOver() {
+      if (state.lives <= 0) {
+        state.lives = 0;
+        openEventModal('DEFEATED', 'DOOMSDAY HAS ARRIVED', 'Dr. Doom conquered your last life! Tap Setup to restart your battle.', 'fa-skull');
+        speakVoice('You have been defeated. Doomsday reigns supreme.', 'doom');
+      }
+    }
+
+    async function handleRollDice() {
+      if (state.busy || state.lives <= 0) return;
+      initAudio();
+      state.busy = true;
+      const btn = document.getElementById('btn-roll');
+      btn.disabled = true;
+
+      const diceValEl = document.getElementById('dice-value');
+      const diceBox = document.getElementById('dice-box');
+      const diceBounceEl = document.getElementById('dice-bounces');
+
+      const bounces = Math.floor(Math.random() * 5) + 2; // 2 to 6 physical bounces
+      const finalRoll = Math.floor(Math.random() * 6) + 1;
+
+      diceBox.classList.add('dice-face-anim');
+      for (let b = 1; b <= bounces; b++) {
+        sfxDiceBounce();
+        diceValEl.textContent = Math.floor(Math.random() * 6) + 1;
+        diceBounceEl.textContent = `${b}x`;
+        await new Promise(r => setTimeout(r, 110));
+      }
+      diceBox.classList.remove('dice-face-anim');
+      diceValEl.textContent = finalRoll;
+      diceBounceEl.textContent = `${bounces}x`;
+
+      // DOUBLE-WIN DICE REWARD
+      const bounceBonus = bounces * 1000;
+      const realMultBonus = finalRoll * 500 * Math.max(1, Math.floor(bounces / 2));
+      const totalDiceWin = bounceBonus + realMultBonus;
+      state.money += totalDiceWin;
+      sfxCash();
+      addLog(`Dice rolled ${finalRoll} (${bounces} bounces) → DOUBLE WIN +₱${totalDiceWin.toLocaleString()}!`, 'win');
+      speakVoice(`Rolled ${finalRoll}! ${bounces} bounces! You won ${totalDiceWin} pesos!`, 'hero');
+
+      movePlayerTo(state.pos + finalRoll);
+
+      // Slight delay then AI moves
+      setTimeout(() => {
+        takeAiTurn();
+        state.busy = false;
+        btn.disabled = false;
+      }, 650);
+    }
+
+    /* =====================================================================
+       7. DOSSIER, UI BINDINGS & MODE SWITCHING
+    ===================================================================== */
+    function renderDossier(filter = '') {
+      const q = filter.toLowerCase();
+      const list = FULL_DOSSIER.filter(m =>
+        m.name.toLowerCase().includes(q) || m.threat.toLowerCase().includes(q) || m.origin.toLowerCase().includes(q)
+      );
+      document.getElementById('dossier-count').textContent = list.length;
+      document.getElementById('dossier-grid').innerHTML = list.map(m => {
+        const isDoom = m.id === 0;
+        return `<div class="p-2.5 rounded-xl border ${isDoom ? 'bg-emerald-950/70 border-emerald-400/60' : 'bg-slate-900/75 border-red-500/25'}">
+          <div class="flex justify-between items-center text-[10px] mb-0.5">
+            <span class="font-display font-bold ${isDoom ? 'text-emerald-300' : 'text-red-400'}">${isDoom ? 'BOSS' : `#${String(m.id).padStart(3,'0')}`}</span>
+            <span class="px-1.5 py-0.5 rounded bg-black/50 text-[9px] font-bold text-amber-300">${m.threat}</span>
+          </div>
+          <p class="text-xs font-bold text-white leading-tight">${m.name}</p>
+          <p class="text-[10px] text-slate-400 mt-0.5">${m.origin}</p>
+        </div>`;
+      }).join('');
+    }
+
+    function applyPartUI() {
+      const isP2 = state.part === 2;
+      document.body.classList.toggle('mode-part2', isP2);
+      document.getElementById('mode-subtitle').textContent = isP2
+        ? 'PART 2 • 100 RE MONSTERS + DR. DOOM'
+        : 'PART 1 • 3D VR MULTIVERSE EDITION';
+      document.getElementById('btn-switch-label').textContent = isP2 ? 'Part 1: Avengers' : 'Part 2: RE';
+      const iconBox = document.getElementById('mode-icon-box');
+      const icon = document.getElementById('mode-icon');
+      if (isP2) {
+        iconBox.className = 'w-9 h-9 rounded-xl bg-gradient-to-br from-red-500 via-rose-600 to-orange-600 flex items-center justify-center shadow-lg';
+        icon.className = 'fa-solid fa-biohazard text-lg text-white';
+      } else {
+        iconBox.className = 'w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 via-teal-500 to-cyan-600 flex items-center justify-center shadow-lg';
+        icon.className = 'fa-solid fa-mask text-lg text-gray-950';
+      }
+      buildBoard3D();
+      updateHUD();
+    }
+
+    function bindEvents() {
+      document.getElementById('btn-roll').addEventListener('click', handleRollDice);
+
+      document.getElementById('btn-action-primary').addEventListener('click', () => {
+        initAudio();
+        const tile = getTiles()[state.pos];
+        if (tile.type !== 'prop') return;
+        const owner = state.owners[state.pos];
+        if (!owner && state.money >= tile.price) {
+          state.money -= tile.price;
+          state.owners[state.pos] = 'player';
+          state.houses[state.pos] = 0;
+          sfxCash();
+          spawnFireworks();
+          addLog(`Bought ${tile.name} for ₱${tile.price.toLocaleString()}!`, 'win');
+          speakVoice(`Property secured: ${tile.name}!`, 'hero');
+        } else if (owner === 'player') {
+          const lv = state.houses[state.pos] || 0;
+          const upCost = Math.round(tile.price * 0.5);
+          if (lv < 3 && state.money >= upCost) {
+            state.money -= upCost;
+            state.houses[state.pos] = lv + 1;
+            rebuildHousesOnTile(state.pos);
+            sfxLevelUp();
+            spawnFireworks();
+            addLog(`Upgraded ${tile.name} to ${lv + 1 === 3 ? '3D HOTEL' : `House #${lv + 1}`}!`, 'win');
+            speakVoice(lv + 1 === 3 ? 'Citadel Hotel constructed!' : '3D House built!', 'hero');
+          }
+        }
+        updateHUD();
+      });
+
+      document.getElementById('btn-switch-part').addEventListener('click', () => {
+        initAudio();
+        state.part = state.part === 1 ? 2 : 1;
+        applyPartUI();
+        speakVoice(
+          state.part === 2 ? 'Entering Part 2: 100 Resident Evil Monsters and Dr. Doom!' : 'Returning to Part 1: Avengers Doomsday!',
+          state.part === 2 ? 're' : 'doom'
+        );
+      });
+
+      document.getElementById('btn-vr-toggle').addEventListener('click', () => {
+        state.vrMode = !state.vrMode;
+        document.body.classList.toggle('vr-active', state.vrMode);
+        document.getElementById('btn-vr-label').textContent = state.vrMode ? 'Exit VR' : 'VR';
+        showToast('3D VR ENGINE', state.vrMode ? 'Immersive VR Perspective Active!' : 'Standard 3D Orbit View.');
+      });
+
+      document.getElementById('btn-music-toggle').addEventListener('click', () => {
+        initAudio();
+        state.musicOn = !state.musicOn;
+        document.getElementById('icon-music').className = state.musicOn ? 'fa-solid fa-music text-emerald-300' : 'fa-solid fa-volume-xmark text-slate-500';
+      });
+
+      document.getElementById('btn-voice-toggle').addEventListener('click', () => {
+        state.voiceOn = !state.voiceOn;
+        document.getElementById('icon-voice').className = state.voiceOn ? 'fa-solid fa-volume-high text-teal-300' : 'fa-solid fa-microphone-slash text-slate-500';
+      });
+
+      // Log drawer
+      const drawer = document.getElementById('log-drawer');
+      document.getElementById('btn-log-toggle').addEventListener('click', () => drawer.classList.toggle('translate-x-[120%]'));
+      document.getElementById('btn-close-log').addEventListener('click', () => drawer.classList.add('translate-x-[120%]'));
+      document.getElementById('btn-clear-log').addEventListener('click', () => {
+        state.logs = [];
+        try { localStorage.removeItem('doomsday_monopoly_logs'); } catch (e) {}
+        renderLogs();
+      });
+
+      // Dossier modal
+      const dModal = document.getElementById('dossier-modal');
+      document.getElementById('btn-monsters-dossier').addEventListener('click', () => {
+        renderDossier();
+        dModal.classList.remove('hidden'); dModal.classList.add('flex');
+      });
+      document.getElementById('btn-close-dossier').addEventListener('click', () => {
+        dModal.classList.add('hidden'); dModal.classList.remove('flex');
+      });
+      dModal.addEventListener('click', () => {
+        dModal.classList.add('hidden'); dModal.classList.remove('flex');
+      });
+      document.getElementById('dossier-search').addEventListener('input', (e) => renderDossier(e.target.value));
+
+      // Event modal dismiss
+      const eModal = document.getElementById('event-modal');
+      document.getElementById('btn-close-event').addEventListener('click', () => { eModal.classList.add('hidden'); eModal.classList.remove('flex'); });
+      eModal.addEventListener('click', () => { eModal.classList.add('hidden'); eModal.classList.remove('flex'); });
+
+      // Setup modal selections
+      document.querySelectorAll('.setup-part-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.setup-part-btn').forEach(b => b.className = 'setup-part-btn p-3 rounded-2xl border border-white/15 bg-slate-900/60 text-left transition');
+          state.part = Number(btn.dataset.part);
+          btn.className = state.part === 1
+            ? 'setup-part-btn p-3 rounded-2xl border-2 border-emerald-400 bg-emerald-500/15 text-left transition'
+            : 'setup-part-btn p-3 rounded-2xl border-2 border-red-400 bg-red-500/15 text-left transition';
+        });
+      });
+
+      document.querySelectorAll('.setup-diff-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.setup-diff-btn').forEach(b => b.className = 'setup-diff-btn p-2.5 rounded-xl border border-white/15 bg-slate-900/60 text-center transition');
+          state.diff = btn.dataset.diff;
+          btn.className = 'setup-diff-btn p-2.5 rounded-xl border-2 border-teal-400 bg-teal-500/20 text-center transition';
+        });
+      });
+
+      document.getElementById('btn-setup').addEventListener('click', () => {
+        document.getElementById('setup-modal').classList.remove('hidden');
+      });
+
+      document.getElementById('btn-start-game').addEventListener('click', () => {
+        initAudio();
+        startMusicLoop();
+        const d = DIFFICULTIES[state.diff];
+        state.money = d.startMoney;
+        state.lives = d.lives;
+        state.level = 1;
+        state.pos = 0;
+        state.aiPos = 10;
+        state.owners = {};
+        state.houses = {};
+        state.shield = false;
+        document.getElementById('setup-modal').classList.add('hidden');
+        applyPartUI();
+        addLog(`Started Part ${state.part} (${d.label}) with ₱${state.money.toLocaleString()} & ${state.lives} Lives!`, 'boss');
+        speakVoice(
+          state.part === 1 ? 'Welcome to Avengers Doomsday Monopoly! Roll the dice!' : 'Welcome to Raccoon City! 100 monsters and Dr. Doom await!',
+          state.part === 1 ? 'doom' : 're'
+        );
+      });
+    }
+
+    window.onload = function () {
+      initThree();
+      bindEvents();
+      renderLogs();
+      updateHUD();
+      animate3D();
+    };
+  </script>
+</body>
+</html>
